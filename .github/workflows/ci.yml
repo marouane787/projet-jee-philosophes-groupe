@@ -58,12 +58,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Nom du dépôt en minuscules
-        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Nom du dépôt en minuscules (pour les images)
+        run: echo "REPO=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Construction (et publication sur main)
         uses: docker/build-push-action@v7
         with:
           context: .
           build-args: MODULE=${{ matrix.module }}
           push: ${{ github.ref == 'refs/heads/main' }}
-          tags: ghcr.io/${{ env.OWNER }}/${{ matrix.module }}:${{ github.sha }}
+          tags: ghcr.io/${{ env.REPO }}/${{ matrix.module }}:${{ github.sha }}
