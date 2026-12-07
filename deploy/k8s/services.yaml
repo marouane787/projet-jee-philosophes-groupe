@@ -1,0 +1,82 @@
+# Moniteur et superviseur
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitor
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: monitor }
+  template:
+    metadata:
+      labels: { app: monitor }
+    spec:
+      containers:
+        - name: monitor
+          image: philo/monitor-service:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: MONITOR_KAFKA_ENABLED, value: "true" }
+            - { name: SPRING_KAFKA_BOOTSTRAPSERVERS, value: "kafka:9092" }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            initialDelaySeconds: 15
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { memory: 256Mi, cpu: 100m }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monitor
+spec:
+  type: NodePort
+  selector: { app: monitor }
+  ports:
+    - port: 8080
+      nodePort: 30080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: supervisor
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: supervisor }
+  template:
+    metadata:
+      labels: { app: supervisor }
+    spec:
+      containers:
+        - name: supervisor
+          image: philo/supervisor-service:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8090
+          env:
+            - { name: SUPERVISOR_FORKS, value: "5" }
+            - { name: SUPERVISOR_LOCKED, value: "true" }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8090 }
+            initialDelaySeconds: 15
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8090 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { memory: 256Mi, cpu: 100m }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: supervisor
+spec:
+  selector: { app: supervisor }
+  ports:
+    - port: 8090

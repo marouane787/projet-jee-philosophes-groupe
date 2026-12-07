@@ -1,0 +1,17 @@
+# Prometheus récupère les métriques de chaque service toutes les 5 secondes.
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: monitor
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["monitor:8080"]
+  - job_name: supervisor
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["supervisor:8090"]
+  - job_name: philosophers
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["philosopher-0:9000", "philosopher-1:9000", "philosopher-2:9000", "philosopher-3:9000", "philosopher-4:9000"]

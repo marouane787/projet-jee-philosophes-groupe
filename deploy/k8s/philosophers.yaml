@@ -1,0 +1,58 @@
+# Les philosophes : un StatefulSet donne des noms stables philosopher-0 ... philosopher-4.
+# L'identifiant est déduit du nom de la machine (philosopher.id=-1).
+apiVersion: v1
+kind: Service
+metadata:
+  name: philosopher
+spec:
+  clusterIP: None        # service "headless" : chaque pod a son nom DNS
+  selector: { app: philosopher }
+  ports:
+    - port: 9000
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: philosopher-config
+data:
+  PHILOSOPHER_ID: "-1"
+  PHILOSOPHER_COUNT: "5"
+  PHILOSOPHER_MODE: "token"
+  PHILOSOPHER_EVENTS: "kafka"
+  PHILOSOPHER_PEERS: "http://philosopher-0.philosopher:9000,http://philosopher-1.philosopher:9000,http://philosopher-2.philosopher:9000,http://philosopher-3.philosopher:9000,http://philosopher-4.philosopher:9000"
+  PHILOSOPHER_SUPERVISORURL: "http://supervisor:8090"
+  PHILOSOPHER_ZOOKEEPER: "zookeeper:2181"
+  SPRING_KAFKA_BOOTSTRAPSERVERS: "kafka:9092"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: philosopher
+spec:
+  serviceName: philosopher
+  replicas: 5
+  podManagementPolicy: Parallel   # on démarre les 5 en même temps
+  selector:
+    matchLabels: { app: philosopher }
+  template:
+    metadata:
+      labels: { app: philosopher }
+    spec:
+      containers:
+        - name: philosopher
+          image: philo/philosopher-service:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9000
+          envFrom:
+            - configMapRef:
+                name: philosopher-config
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 9000 }
+            initialDelaySeconds: 15
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 9000 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { memory: 256Mi, cpu: 100m }
+            limits: { memory: 512Mi }

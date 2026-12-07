@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Dîner des philosophes - Moniteur</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #222; }
+        header { background: #1f3b5a; color: white; padding: 14px 24px; }
+        header h1 { margin: 0; font-size: 20px; }
+        header span { opacity: .8; font-size: 14px; }
+        main { display: grid; grid-template-columns: 420px 1fr; gap: 20px; padding: 20px; }
+        .card { background: white; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+        h2 { font-size: 16px; margin: 0 0 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+        .badge { padding: 2px 8px; border-radius: 10px; color: white; font-size: 12px; }
+        .THINKING { background: #6c8ebf; }
+        .HUNGRY { background: #e6a23c; }
+        .EATING { background: #3fa45b; }
+        .ok { color: #3fa45b; font-weight: bold; }
+        .ko { color: #c0392b; font-weight: bold; }
+        #log { font-family: monospace; font-size: 12px; max-height: 360px; overflow-y: auto; }
+        #log div { padding: 2px 0; border-bottom: 1px dashed #eee; }
+        .legend span { margin-right: 10px; }
+        button { padding: 6px 12px; border: none; border-radius: 4px; background: #1f3b5a; color: white; cursor: pointer; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Dîner des philosophes</h1>
+    <span>Tableau de bord du monitor-service (mise à jour automatique)</span>
+</header>
+<main>
+    <div>
+        <div class="card">
+            <h2>La table</h2>
+            <svg id="table" width="380" height="380" viewBox="0 0 380 380"></svg>
+            <div class="legend">
+                <span class="badge THINKING">pense</span>
+                <span class="badge HUNGRY">a faim</span>
+                <span class="badge EATING">mange</span>
+            </div>
+        </div>
+        <div class="card" style="margin-top: 20px">
+            <h2>Exclusion mutuelle</h2>
+            <div id="conflicts"></div>
+            <p style="font-size: 12px; color: #666">
+                Deux philosophes ne doivent jamais manger en même temps avec la même fourchette.
+                (Sans fourchettes, en partie 1, il n'y a rien à vérifier.)
+            </p>
+            <button onclick="resetEvents()">Remettre à zéro</button>
+        </div>
+    </div>
+    <div>
+        <div class="card">
+            <h2>Philosophes</h2>
+            <table>
+                <thead><tr><th>Id</th><th>Mode</th><th>État</th><th>Fourchettes</th><th>Repas</th><th>Horloge</th></tr></thead>
+                <tbody id="philosophers"></tbody>
+            </table>
+            <p id="total" style="font-size: 13px; color: #666"></p>
+        </div>
+        <div class="card" style="margin-top: 20px">
+            <h2>Historique reconstruit (ordre de Lamport : horloge puis id)</h2>
+            <div id="log"></div>
+        </div>
+    </div>
+</main>
+
+<script>
+    const STATE_FR = { THINKING: 'pense', HUNGRY: 'a faim', EATING: 'mange' };
+
+    async function refresh() {
+        try {
+            const state = await (await fetch('/api/state')).json();
+            const events = await (await fetch('/api/events?limit=40')).json();
+            drawTable(state.philosophers);
+            drawList(state.philosophers, state.totalEvents);
+            drawConflicts(state.conflicts);
+            drawLog(events);
+        } catch (e) {
+            document.getElementById('total').textContent = 'Moniteur injoignable...';
+        }
+    }
+
+    function drawTable(philosophers) {
+        const svg = document.getElementById('table');
+        const n = philosophers.length;
+        let html = '<circle cx="190" cy="190" r="110" fill="#d9c7a7" stroke="#a88f65" stroke-width="3"/>';
+        philosophers.forEach((p, i) => {
+            const angle = (2 * Math.PI * i) / Math.max(n, 1) - Math.PI / 2;
+            const x = 190 + 150 * Math.cos(angle);
+            const y = 190 + 150 * Math.sin(angle);
+            const color = { THINKING: '#6c8ebf', HUNGRY: '#e6a23c', EATING: '#3fa45b' }[p.state];
+            html += `<circle cx="${x}" cy="${y}" r="30" fill="${color}"/>`;
+            html += `<text x="${x}" y="${y + 5}" text-anchor="middle" fill="white" font-weight="bold">P${p.id}</text>`;
+            if (p.state === 'EATING') {
+                const fx = 190 + 80 * Math.cos(angle);
+                const fy = 190 + 80 * Math.sin(angle);
+                html += `<text x="${fx}" y="${fy + 5}" text-anchor="middle" font-size="12">🍝 ${p.forks.join(',')}</text>`;
+            }
+        });
+        svg.innerHTML = html;
+    }
+
+    function drawList(philosophers, total) {
+        document.getElementById('philosophers').innerHTML = philosophers.map(p => `
+            <tr>
+                <td>P${p.id}</td>
+                <td>${p.mode}</td>
+                <td><span class="badge ${p.state}">${STATE_FR[p.state]}</span></td>
+                <td>${p.forks.join(', ')}</td>
+                <td>${p.meals}</td>
+                <td>${p.clock}</td>
+            </tr>`).join('');
+        document.getElementById('total').textContent = total + ' événements reçus';
+    }
+
+    function drawConflicts(conflicts) {
+        const div = document.getElementById('conflicts');
+        if (conflicts.length === 0) {
+            div.innerHTML = '<p class="ok">Aucun conflit détecté</p>';
+        } else {
+            div.innerHTML = '<p class="ko">' + conflicts.length + ' conflit(s) détecté(s)</p>'
+                + '<ul>' + conflicts.slice(-5).map(c => '<li>' + c + '</li>').join('') + '</ul>';
+        }
+    }
+
+    function drawLog(events) {
+        document.getElementById('log').innerHTML = events.slice().reverse().map(e =>
+            `<div>[h=${e.clock}] P${e.philosopherId} ${e.type}${e.forks.length ? ' fourchettes ' + e.forks.join(',') : ''}</div>`
+        ).join('');
+    }
+
+    async function resetEvents() {
+        await fetch('/api/events', { method: 'DELETE' });
+        refresh();
+    }
+
+    refresh();
+    setInterval(refresh, 700);
+</script>
+</body>
+</html>

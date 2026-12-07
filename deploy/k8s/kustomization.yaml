@@ -1,0 +1,10 @@
+# kubectl apply -k deploy/k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: philosophes
+resources:
+  - namespace.yaml
+  - infrastructure.yaml
+  - services.yaml
+  - philosophers.yaml
+  - prometheus.yaml
